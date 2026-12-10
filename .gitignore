@@ -4,6 +4,9 @@ data/
 .freebuff/
 data-test/
 .env
-.env.local
+.env.*
+!.env.example
 *.log
 .DS_Store
+.vscode/
+.idea/
