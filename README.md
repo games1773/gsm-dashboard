@@ -136,6 +136,32 @@ npm run check       # typecheck + build
 npm run smoke       # self-contained end-to-end test
 ```
 
+## Desktop app
+
+The dashboard can run in its own window, without a browser.
+
+```bash
+npm install
+npm run desktop
+```
+
+This starts the app from the source folder and shares the project's `data`
+folder with the web dashboard.
+
+To build the Windows app:
+
+```bash
+npm run build:desktop
+```
+
+The app is in `desktop-dist/out/GSM-win32-x64/`. Keep the whole folder
+together, because `GSM.exe` needs the files beside it. The app has its own data
+folder at `%APPDATA%\GSM Dashboard\data`. Use **File → Choose data folder** to
+point it at another folder, such as this project's `data` folder. Do not run
+the app and the web dashboard at the same time on one data folder. The app uses
+port 8080; if a dashboard already answers there, it opens that one. Java is
+still needed to run Minecraft servers.
+
 ## Configuration
 
 Copy `.env.example` to `.env` (or `.env.local`). Values already set in the
@@ -393,8 +419,14 @@ web/src/
   lib/                     API client, WebSocket store, types, formatting
   styles.css               dark design system
 
+desktop/
+  main.mjs                 Electron window, menu and app lifecycle
+  server.mjs               bundled server, made by scripts/build-server.mjs
+
 scripts/
   launch.mjs               one-click start used by GSM Dashboard.bat
+  build-server.mjs         bundles the server for the desktop app
+  build-desktop.mjs        builds and packages the Windows app
   dev.mjs                  API + Vite dev runner
   smoke.mjs                end-to-end smoke test
   paper-install-check.mjs  manual Paper + plugin download check

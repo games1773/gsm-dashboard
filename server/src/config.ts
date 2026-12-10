@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ROOT = path.resolve(import.meta.dirname, '..', '..');
+const ROOT = process.env.GSM_ROOT
+  ? path.resolve(process.env.GSM_ROOT)
+  : path.resolve(import.meta.dirname, '..', '..');
 
 function loadEnvFile(file: string): void {
   if (!fs.existsSync(file)) return;

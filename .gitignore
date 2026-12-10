@@ -2,6 +2,8 @@ node_modules/
 dist/
 data/
 .freebuff/
+desktop/server.mjs
+desktop-dist/
 data-test/
 .env
 .env.*

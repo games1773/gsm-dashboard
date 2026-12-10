@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Self-hosted game server management dashboard with built-in tunneling",
   "license": "MIT",
+  "main": "desktop/main.mjs",
   "engines": {
     "node": ">=24.0.0"
   },
@@ -16,6 +17,8 @@
     "start": "node server/src/index.ts",
     "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "check": "npm run typecheck && npm run build",
+    "desktop": "node scripts/build-server.mjs && electron .",
+    "build:desktop": "node scripts/build-desktop.mjs",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
@@ -25,12 +28,15 @@
     "ws": "^8.18.3"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@types/node": "^24.10.1",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
     "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^5.1.1",
+    "electron": "^45.7.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.9.3",
     "vite": "^7.2.2"
   }
