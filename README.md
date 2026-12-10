@@ -53,6 +53,13 @@ Bedrock players join at the Bedrock address, by default `<your-LAN-IP>:19132`,
 when the server has Geyser; keep that UDP port open in the firewall. You choose
 both ports when you create the server.
 
+On Windows, you can skip steps 2 to 4. Double-click **GSM Dashboard.bat** in
+the project folder. It installs the packages, builds the page, starts the
+dashboard and opens your browser. The same window shows the server log; press
+`Ctrl+C` there to stop the dashboard. This launcher is not a standalone
+program: Node.js must be installed. You can also run `node scripts/launch.mjs`
+on Linux or macOS.
+
 ```
 ┌──────────── dashboard (127.0.0.1:8080) ────────────┐
 │  React UI  ⇄  REST /api  +  WebSocket /ws          │
@@ -362,6 +369,7 @@ Use `npm start` (or `npm run dev`) and log in.
 ## Project layout
 
 ```
+GSM Dashboard.bat          one-click start for Windows
 server/src/
   index.ts                 wiring, HTTP server, graceful shutdown
   router.ts                tiny router, auth gate, static SPA serving
@@ -384,6 +392,7 @@ web/src/
   styles.css               dark design system
 
 scripts/
+  launch.mjs               one-click start used by GSM Dashboard.bat
   dev.mjs                  API + Vite dev runner
   smoke.mjs                end-to-end smoke test
   paper-install-check.mjs  manual Paper + plugin download check
