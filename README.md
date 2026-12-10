@@ -155,12 +155,14 @@ npm run build:desktop
 ```
 
 The app is in `desktop-dist/out/GSM-win32-x64/`. Keep the whole folder
-together, because `GSM.exe` needs the files beside it. The app has its own data
-folder at `%APPDATA%\GSM Dashboard\data`. Use **File → Choose data folder** to
-point it at another folder, such as this project's `data` folder. Do not run
-the app and the web dashboard at the same time on one data folder. The app uses
-port 8080; if a dashboard already answers there, it opens that one. Java is
-still needed to run Minecraft servers.
+together, because `GSM.exe` needs the files beside it. When the app folder is
+inside this project, the app uses the project's `data` folder. If you move the
+app somewhere else, it uses `%APPDATA%\GSM Dashboard\data` until you pick a
+folder with **File → Choose data folder**. The app closes when you confirm;
+open it again with the new folder. Do not run the app and the web dashboard at
+the same time on one data folder. The app uses port 8080; if a dashboard
+already answers there, it opens that one. Java is still needed to run Minecraft
+servers.
 
 ## Configuration
 

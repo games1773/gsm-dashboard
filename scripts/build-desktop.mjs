@@ -56,6 +56,13 @@ const results = await packager({
   platform: 'win32',
   arch: 'x64',
   appVersion: pkg.version,
+  win32metadata: {
+    CompanyName: 'games1773',
+    FileDescription: 'GSM - Game Server Manager',
+    ProductName: 'GSM Dashboard',
+    OriginalFilename: 'GSM.exe',
+  },
+  appCopyright: 'Copyright (c) 2026 games1773. MIT License.',
   asar: false,
   overwrite: true,
   prune: false,

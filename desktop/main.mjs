@@ -1,5 +1,5 @@
 import { app, BrowserWindow, Menu, dialog, shell } from 'electron';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
@@ -36,12 +36,28 @@ function saveSettings(value) {
   writeFileSync(settingsFile(), `${JSON.stringify(value, null, 2)}\n`);
 }
 
+function nearbyProjectData() {
+  let dir = path.dirname(process.execPath);
+  for (let depth = 0; depth < 4; depth += 1) {
+    try {
+      const pkg = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      const data = path.join(dir, 'data');
+      if (pkg.name === 'gsm-dashboard' && existsSync(data)) return data;
+    } catch {
+      // Keep walking up.
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+
 function resolveDataDir() {
   const chosen = process.env.GSM_DATA_DIR || loadSettings().dataDir;
   if (chosen) return chosen;
-  return app.isPackaged
-    ? path.join(app.getPath('userData'), 'data')
-    : path.join(appRoot, 'data');
+  if (!app.isPackaged) return path.join(appRoot, 'data');
+  return nearbyProjectData() ?? path.join(app.getPath('userData'), 'data');
 }
 
 async function health() {
@@ -51,7 +67,7 @@ async function health() {
     });
     if (!response.ok) return null;
     const body = await response.json();
-    return body?.ok === true ? body : null;
+    return body?.ok === true && typeof body.version === 'string' ? body : null;
   } catch {
     return null;
   }
@@ -117,13 +133,12 @@ async function chooseDataFolder() {
     buttons: ['Restart GSM', 'Cancel'],
     defaultId: 0,
     cancelId: 1,
-    message: 'GSM will restart with this data folder.',
-    detail: 'Stop any running game servers first. The app closes and opens again.',
+    message: 'GSM will close so it can use the new data folder.',
+    detail: 'Stop any running game servers first. Start the app again after it closes.',
   });
   if (answer.response !== 0) return;
   saveSettings({ dataDir: picked.filePaths[0] });
-  app.relaunch();
-  app.exit(0);
+  app.quit();
 }
 
 function buildMenu() {
@@ -192,13 +207,13 @@ async function start() {
   if (running) {
     if (smokeFile) {
       writeResult({ ok: true, external: true, port, dataDir: activeDataDir });
-      app.exit(0);
+      app.quit();
       return;
     }
     const window = createWindow(!shotFile);
     if (shotFile) {
       await capture(window, shotFile);
-      app.exit(0);
+      app.quit();
     }
     return;
   }
@@ -216,7 +231,6 @@ async function start() {
   process.env.PORT = String(port);
   process.env.DATA_DIR = activeDataDir;
   process.env.GSM_ROOT = appRoot;
-  process.env.GSM_DESKTOP = '1';
   serverStarted = true;
   await import('./server.mjs');
 
@@ -231,14 +245,14 @@ async function start() {
 
   if (smokeFile) {
     writeResult({ ok: true, external: false, port, dataDir: activeDataDir });
-    app.exit(0);
+    app.quit();
     return;
   }
 
   const window = createWindow(!shotFile);
   if (shotFile) {
     await capture(window, shotFile);
-    app.exit(0);
+    app.quit();
   }
 }
 
