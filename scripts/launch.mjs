@@ -97,11 +97,16 @@ async function main() {
     await runNpm(['run', 'build']);
   }
 
+  console.log('[launch] Starting the dashboard. Press Ctrl+C to stop it.');
   const child = spawn(process.execPath, ['server/src/index.ts'], {
     cwd: root,
     env: { ...process.env, PORT: String(port) },
     stdio: ['inherit', 'pipe', 'inherit'],
   });
+
+  // Let the dashboard stop its servers and tunnels before this window closes.
+  process.on('SIGINT', () => {});
+  process.on('SIGTERM', () => {});
 
   let output = '';
   let opened = false;
