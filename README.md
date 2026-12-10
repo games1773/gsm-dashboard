@@ -4,6 +4,49 @@ A self-hosted control room for game servers: start/stop/restart, live console,
 resource graphs, backups, scheduled tasks, a safe file manager, and tunnels
 that turn a local game port into a shareable address without router changes.
 
+## Run it
+
+You need Node.js 24 or newer. Minecraft servers also need Java 21 or newer;
+recent Minecraft versions may need Java 25. `ngrok` or `cloudflared` are
+optional and only needed for public tunnels.
+
+1. Get the code:
+
+   ```bash
+   git clone https://github.com/games1773/gsm-dashboard.git
+   cd gsm-dashboard
+   ```
+
+   No git? Use **Code -> Download ZIP** on the repo page and unpack it.
+
+2. Install the packages: `npm ci`
+
+3. Build the web page: `npm run build`
+
+4. Start the dashboard: `npm start`
+
+5. Open **http://127.0.0.1:8080** and create the admin account on the first
+   screen. There is no default password.
+
+6. Open **Servers -> New server**. Choose **Vanilla** or **Paper**, a version
+   and a memory size. Accept the Minecraft EULA, then press
+   **Create & download**. On Paper you can also add Geyser with Floodgate for
+   Bedrock clients and choose the Bedrock UDP port.
+
+7. Press **Start** when the download finishes.
+
+The dashboard binds to loopback by default, so only this computer can open it.
+Keep it there unless you put a TLS reverse proxy in front of it. To open it
+from another device on your network, set `HOST=0.0.0.0`. To use another port,
+set `PORT`; on Windows PowerShell, `$env:PORT=3000; npm start`.
+
+All data stays in `data/` next to the code: the database, server files and
+backups. Copy that folder to move the setup. Stop the dashboard with `Ctrl+C`.
+
+Minecraft players join at `<your-LAN-IP>:25565`. Bedrock players join at
+`<your-LAN-IP>:19132` when the server has Geyser, and that UDP port must be
+open in the firewall.
+
 Inspired by [Crafty Controller](https://craftycontrol.com/) and
 [e4mc](https://e4mc.link/). Single admin account, SQLite storage, dark UI,
 WebSocket updates.
@@ -65,25 +108,7 @@ non-Minecraft sandbox for offline testing.
 - Optional, only for real tunnels: `ngrok` or `cloudflared` on `PATH`.
 - Linux, macOS or Windows. The UI works in current Chrome, Edge or Firefox.
 
-## Quick start
-
-```bash
-npm install
-npm run build
-npm start
-```
-
-Open **http://127.0.0.1:8080**. On the first visit, create the admin account.
-Then open **Servers → New server**, choose **Vanilla** or **Paper**, a release
-and memory, accept the EULA, and press **Create & download**. Vanilla comes from
-Mojang. Paper comes from PaperMC. On Paper you can also add Geyser with
-Floodgate for Bedrock clients and choose the Bedrock UDP port. ViaVersion and
-ViaBackwards are also available. Press **Start** when it finishes.
-
-The server binds to loopback by default. Keep it there unless you put a TLS
-reverse proxy in front of it.
-
-### Development
+## Development
 
 ```bash
 npm install
