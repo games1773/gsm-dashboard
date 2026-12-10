@@ -4,6 +4,10 @@ A self-hosted control room for game servers: start/stop/restart, live console,
 resource graphs, backups, scheduled tasks, a safe file manager, and tunnels
 that turn a local game port into a shareable address without router changes.
 
+Inspired by [Crafty Controller](https://craftycontrol.com/) and
+[e4mc](https://e4mc.link/). Single admin account, SQLite storage, dark UI,
+WebSocket updates.
+
 ## Run it
 
 You need Node.js 24 or newer. Minecraft servers also need Java 21 or newer;
@@ -17,7 +21,7 @@ optional and only needed for public tunnels.
    cd gsm-dashboard
    ```
 
-   No git? Use **Code -> Download ZIP** on the repo page and unpack it.
+   No git? Use **Code → Download ZIP** on the repo page and unpack it.
 
 2. Install the packages: `npm ci`
 
@@ -28,7 +32,7 @@ optional and only needed for public tunnels.
 5. Open **http://127.0.0.1:8080** and create the admin account on the first
    screen. There is no default password.
 
-6. Open **Servers -> New server**. Choose **Vanilla** or **Paper**, a version
+6. Open **Servers → New server**. Choose **Vanilla** or **Paper**, a version
    and a memory size. Accept the Minecraft EULA, then press
    **Create & download**. On Paper you can also add Geyser with Floodgate for
    Bedrock clients and choose the Bedrock UDP port.
@@ -46,10 +50,6 @@ backups. Copy that folder to move the setup. Stop the dashboard with `Ctrl+C`.
 Minecraft players join at `<your-LAN-IP>:25565`. Bedrock players join at
 `<your-LAN-IP>:19132` when the server has Geyser, and that UDP port must be
 open in the firewall.
-
-Inspired by [Crafty Controller](https://craftycontrol.com/) and
-[e4mc](https://e4mc.link/). Single admin account, SQLite storage, dark UI,
-WebSocket updates.
 
 ```
 ┌──────────── dashboard (127.0.0.1:8080) ────────────┐
