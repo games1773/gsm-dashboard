@@ -5,8 +5,8 @@ resource graphs, backups, scheduled tasks, a safe file manager, and tunnels
 that turn a local game port into a shareable address without router changes.
 
 Inspired by [Crafty Controller](https://craftycontrol.com/) and
-[e4mc](https://e4mc.link/). Single admin account, SQLite storage, dark UI,
-WebSocket updates.
+[e4mc](https://e4mc.link/). Accounts can be created from the sign-in page,
+with SQLite storage, dark UI and WebSocket updates.
 
 ## Run it
 
@@ -178,6 +178,7 @@ environment win. All settings are optional.
 | `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS. |
 | `TRUST_PROXY` | `false` | Trust `X-Forwarded-For` for client IPs. |
 | `ALLOWED_ORIGINS` | unset | Extra comma-separated origins allowed for writes. |
+| `GSM_ALLOW_SIGNUP` | `true` | Show the create-account option on the sign-in page. Set `false` to close sign-ups. |
 | `GSM_ADMIN_USERNAME` / `GSM_ADMIN_PASSWORD` | unset | Create the first admin on startup instead of using the setup screen. Do not commit these. |
 | `GSM_SEED_DEMO` | `false` | Also create the example non-Minecraft Demo Sandbox on first run. |
 | `GSM_CONSOLE_BUFFER` | `3000` | Console lines kept in memory per server. |
@@ -376,13 +377,16 @@ Use `npm start` (or `npm run dev`) and log in.
 
 ## Security notes
 
-- The first browser to complete setup becomes the single admin. There is no
-  default password and no hardcoded secret.
+- The first browser to complete setup creates the first admin. More accounts
+  can be created from the sign-in page while sign-ups are open; set
+  `GSM_ALLOW_SIGNUP=false` to close them. Every account can manage every
+  server. There is no default password and no hardcoded secret.
 - Passwords are salted scrypt hashes. Session tokens are random 256-bit values;
   only their SHA-256 hashes are stored in SQLite. Cookies are `HttpOnly`,
   `SameSite=Lax`, and `Secure` when `COOKIE_SECURE=true`.
 - State-changing API requests reject cross-origin `Origin` headers. Login
-  failures are rate-limited per IP/username.
+  failures are rate-limited per IP and username. New accounts are rate-limited
+  per IP.
 - File operations resolve and realpath-check every path inside the server
   folder, blocking `..` traversal, absolute paths and writes through symlinks.
 - Game processes are spawned directly (no shell), with a filtered environment.
@@ -449,8 +453,10 @@ scripts/
   while the server is stopped. A clone gets its own free port.
 - **The server jar download needs internet access on first create.** A failed
   download removes the half-created server. Java is not downloaded for you.
-- **Single admin only.** The schema has a `role` column, but there is no RBAC
-  UI, audit-log viewer or multi-user management yet.
+- **No roles or account management.** Every account can manage all servers
+  and settings. The schema has a `role` column, but there is no RBAC UI, user
+  list, password reset for other users or audit-log viewer yet. Sign-ups are
+  open unless `GSM_ALLOW_SIGNUP=false`.
 - **Scheduler runs only while the dashboard is running.** Missed jobs are not
   caught up. Cron uses the host's local time zone, not per-server time zones.
 - **Game integration is generic.** No RCON, query protocol, mod/plugin browser,

@@ -96,7 +96,107 @@ function AuthError({ message }: { message: string }) {
   );
 }
 
-export function LoginScreen({ onLogin }: { onLogin: (user: SafeUser) => void }) {
+function RegisterScreen({
+  onComplete,
+  onBack,
+}: {
+  onComplete: (user: SafeUser) => void;
+  onBack: () => void;
+}) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    setError(null);
+    if (!/^[A-Za-z0-9._-]{3,32}$/.test(username.trim())) {
+      setError('Username must be 3-32 characters: letters, digits, dots, dashes or underscores.');
+      return;
+    }
+    if (password.length < 8) {
+      setError('Use a password with at least 8 characters.');
+      return;
+    }
+    if (password !== confirm) {
+      setError('The passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await api<{ user: SafeUser }>('/api/auth/register', {
+        method: 'POST',
+        body: { username: username.trim(), password, confirmPassword: confirm },
+      });
+      onComplete(result.user);
+    } catch (registerError) {
+      setError((registerError as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AuthLayout>
+      <div className="auth-form-head">
+        <h2>Create a new account</h2>
+        <p>An account can manage every server and setting. Create one only for someone you trust.</p>
+      </div>
+      {error ? <AuthError message={error} /> : null}
+      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <Field label="Username" htmlFor="register-username" hint="3-32 characters: letters, digits, . _ -">
+          <TextInput
+            id="register-username"
+            name="username"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            autoComplete="username"
+            autoFocus
+          />
+        </Field>
+        <Field label="Password" htmlFor="register-password" hint="At least 8 characters.">
+          <PasswordInput
+            id="register-password"
+            name="new-password"
+            value={password}
+            onChange={setPassword}
+            autoComplete="new-password"
+          />
+        </Field>
+        <Field label="Confirm password" htmlFor="register-confirm">
+          <PasswordInput
+            id="register-confirm"
+            name="confirm-password"
+            value={confirm}
+            onChange={setConfirm}
+            autoComplete="new-password"
+          />
+        </Field>
+        <Button type="submit" variant="primary" className="auth-submit" loading={busy}>
+          Create account
+        </Button>
+      </form>
+      <div className="auth-switch">
+        <span>Already have an account?</span>
+        <button type="button" className="auth-switch-button" onClick={onBack}>
+          Sign in
+        </button>
+      </div>
+    </AuthLayout>
+  );
+}
+
+export function LoginScreen({
+  onLogin,
+  allowSignup = true,
+}: {
+  onLogin: (user: SafeUser) => void;
+  allowSignup?: boolean;
+}) {
+  const [mode, setMode] = useState<'signin' | 'create'>('signin');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +223,10 @@ export function LoginScreen({ onLogin }: { onLogin: (user: SafeUser) => void }) 
       setBusy(false);
     }
   };
+
+  if (mode === 'create') {
+    return <RegisterScreen onComplete={onLogin} onBack={() => setMode('signin')} />;
+  }
 
   return (
     <AuthLayout>
@@ -154,6 +258,14 @@ export function LoginScreen({ onLogin }: { onLogin: (user: SafeUser) => void }) 
           Sign in
         </Button>
       </form>
+      {allowSignup ? (
+        <div className="auth-switch">
+          <span>New here?</span>
+          <button type="button" className="auth-switch-button" onClick={() => setMode('create')}>
+            Create a new account
+          </button>
+        </div>
+      ) : null}
     </AuthLayout>
   );
 }

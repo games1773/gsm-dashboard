@@ -36,14 +36,20 @@ function parseRoute(hash: string): ParsedRoute {
   return { name: 'servers', tab: 'overview' };
 }
 
+interface BootState {
+  needsSetup: boolean;
+  allowSignup: boolean;
+  user: SafeUser | null;
+}
+
 function Boot() {
-  const [state, setState] = useState<{ needsSetup: boolean; user: SafeUser | null } | null>(null);
+  const [state, setState] = useState<BootState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const status = await api<{ needsSetup: boolean }>('/api/setup/status');
+      const status = await api<{ needsSetup: boolean; allowSignup?: boolean }>('/api/setup/status');
       let user: SafeUser | null = null;
       if (!status.needsSetup) {
         try {
@@ -53,7 +59,11 @@ function Boot() {
           user = null;
         }
       }
-      setState({ needsSetup: status.needsSetup, user });
+      setState({
+        needsSetup: status.needsSetup,
+        allowSignup: status.allowSignup === true,
+        user,
+      });
     } catch (loadError) {
       setError((loadError as Error).message);
     }
@@ -64,7 +74,12 @@ function Boot() {
   }, [load]);
 
   useEffect(() => {
-    const handler = () => setState({ needsSetup: false, user: null });
+    const handler = () =>
+      setState((current) => ({
+        needsSetup: false,
+        allowSignup: current?.allowSignup ?? true,
+        user: null,
+      }));
     window.addEventListener('gsm:unauthorized', handler);
     return () => window.removeEventListener('gsm:unauthorized', handler);
   }, []);
@@ -72,10 +87,23 @@ function Boot() {
   if (error) return <BootScreen error={error} onRetry={() => void load()} />;
   if (!state) return <BootScreen />;
   if (state.needsSetup) {
-    return <SetupScreen onComplete={(user) => setState({ needsSetup: false, user })} />;
+    return (
+      <SetupScreen
+        onComplete={(user) =>
+          setState({ needsSetup: false, allowSignup: state.allowSignup, user })
+        }
+      />
+    );
   }
   if (!state.user) {
-    return <LoginScreen onLogin={(user) => setState({ needsSetup: false, user })} />;
+    return (
+      <LoginScreen
+        allowSignup={state.allowSignup}
+        onLogin={(user) =>
+          setState({ needsSetup: false, allowSignup: state.allowSignup, user })
+        }
+      />
+    );
   }
 
   return (
@@ -83,7 +111,9 @@ function Boot() {
       <RealtimeProvider enabled initialActivity={[]}>
         <Dashboard
           user={state.user}
-          onLogout={() => setState({ needsSetup: false, user: null })}
+          onLogout={() =>
+            setState({ needsSetup: false, allowSignup: state.allowSignup, user: null })
+          }
         />
       </RealtimeProvider>
     </ToastProvider>

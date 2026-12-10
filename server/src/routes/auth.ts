@@ -2,8 +2,10 @@ import type { Router } from '../router.ts';
 import { db, countUsers, logActivity } from '../db.ts';
 import {
   assertLoginAllowed,
+  assertSignupAllowed,
   clearCookie,
   clearLoginFailures,
+  createAccount,
   createSession,
   createUser,
   deleteOtherSessions,
@@ -12,6 +14,7 @@ import {
   hashPassword,
   loginRateKey,
   recordLoginFailure,
+  recordSignup,
   sessionTokenFromRequest,
   setSessionCookie,
   touchLastLogin,
@@ -19,7 +22,7 @@ import {
   verifyPassword,
 } from '../auth.ts';
 import { config } from '../config.ts';
-import { httpError, nowIso, requireString, sendJson } from '../util.ts';
+import { httpError, nowIso, requestIp, requireString, sendJson } from '../util.ts';
 
 const USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,32}$/;
 const DUMMY_HASH = `scrypt$${'a'.repeat(32)}$${'b'.repeat(128)}`;
@@ -39,6 +42,7 @@ export function registerAuthRoutes(router: Router): void {
   router.add('GET', '/api/setup/status', (ctx) => {
     sendJson(ctx.res, 200, {
       needsSetup: countUsers() === 0,
+      allowSignup: config.allowSignup,
       version: config.version,
       product: 'GSM Dashboard',
     });
@@ -61,6 +65,41 @@ export function registerAuthRoutes(router: Router): void {
     touchLastLogin(user.id);
     setSessionCookie(ctx.res, token, expiresAt);
     logActivity(null, 'auth', 'info', `Initial admin account "${user.username}" created`);
+    sendJson(ctx.res, 201, {
+      user: { ...user, lastLoginAt: nowIso() },
+      needsSetup: false,
+    });
+  });
+
+  router.add('POST', '/api/auth/register', async (ctx) => {
+    if (!config.allowSignup) {
+      throw httpError(
+        403,
+        'Account creation is turned off. Ask the dashboard owner for an account.',
+        'signup_disabled',
+      );
+    }
+    const body = await ctx.body();
+    const username = requireString(body.username, 'Username', {
+      min: 3,
+      max: 32,
+      pattern: USERNAME_PATTERN,
+    });
+    const password = requireString(body.password, 'Password', { min: 8, max: 200, trim: false });
+    if (typeof body.confirmPassword === 'string' && body.confirmPassword !== password) {
+      throw httpError(400, 'Passwords do not match', 'invalid_input');
+    }
+    const rateKey = requestIp(ctx.req);
+    assertSignupAllowed(rateKey);
+    if (findUserByUsername(username)) {
+      throw httpError(409, 'That username is already taken. Try another one.', 'username_taken');
+    }
+    const user = await createAccount(username, password);
+    recordSignup(rateKey);
+    const { token, expiresAt } = createSession(user.id, ctx.req);
+    touchLastLogin(user.id);
+    setSessionCookie(ctx.res, token, expiresAt);
+    logActivity(null, 'auth', 'info', `Account "${user.username}" created from the sign-in page`);
     sendJson(ctx.res, 201, {
       user: { ...user, lastLoginAt: nowIso() },
       needsSetup: false,

@@ -52,7 +52,7 @@ function resolveDir(value: string, fallback: string): string {
   return path.isAbsolute(target) ? path.normalize(target) : path.resolve(ROOT, target);
 }
 
-let version = '1.0.0';
+let version = '1.1.0';
 try {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
     version?: string;
@@ -89,6 +89,7 @@ export const config = {
   consoleBuffer: envInt('GSM_CONSOLE_BUFFER', 3000, 200, 20000),
   seedDemo: envBool('GSM_SEED_DEMO', false),
   allowLegacyCreate: envBool('GSM_ALLOW_LEGACY_CREATE', false),
+  allowSignup: envBool('GSM_ALLOW_SIGNUP', true),
   adminUsername: (process.env.GSM_ADMIN_USERNAME ?? '').trim(),
   adminPassword: process.env.GSM_ADMIN_PASSWORD ?? '',
   cookieName: 'gsm_session',

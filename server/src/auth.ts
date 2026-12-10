@@ -79,6 +79,17 @@ export function getUserById(id: string): SafeUser | null {
   return row ? mapUser(row) : null;
 }
 
+function insertUserRecord(
+  id: string,
+  username: string,
+  passwordHash: string,
+  createdAt: string,
+): void {
+  db.prepare(
+    'INSERT INTO users (id, username, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
+  ).run(id, username, passwordHash, 'admin', createdAt);
+}
+
 export async function createUser(username: string, password: string): Promise<SafeUser> {
   const passwordHash = await hashPassword(password);
   const id = randomUUID();
@@ -88,15 +99,29 @@ export async function createUser(username: string, password: string): Promise<Sa
   db.exec('BEGIN IMMEDIATE');
   try {
     if (countUsers() > 0) throw httpError(409, 'An account already exists', 'already_setup');
-    db.prepare(
-      'INSERT INTO users (id, username, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
-    ).run(id, username, passwordHash, 'admin', createdAt);
+    insertUserRecord(id, username, passwordHash, createdAt);
     db.exec('COMMIT');
   } catch (error) {
     try {
       db.exec('ROLLBACK');
     } catch {
       // The transaction may already be rolled back.
+    }
+    throw error;
+  }
+  return { id, username, role: 'admin', createdAt, lastLoginAt: null };
+}
+
+export async function createAccount(username: string, password: string): Promise<SafeUser> {
+  const passwordHash = await hashPassword(password);
+  const id = randomUUID();
+  const createdAt = nowIso();
+  try {
+    insertUserRecord(id, username, passwordHash, createdAt);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/UNIQUE constraint failed: users\.username/i.test(message)) {
+      throw httpError(409, 'That username is already taken. Try another one.', 'username_taken');
     }
     throw error;
   }
@@ -254,6 +279,38 @@ export function assertLoginAllowed(key: string): void {
     const retry = Math.ceil((entry.resetAt - Date.now()) / 1000);
     throw httpError(429, `Too many failed sign-in attempts. Try again in ${retry} seconds.`, 'rate_limited');
   }
+}
+
+const signupAttempts = new Map<string, RateEntry>();
+const SIGNUP_WINDOW_MS = 60 * 60 * 1000;
+const SIGNUP_MAX_PER_WINDOW = 10;
+
+export function assertSignupAllowed(key: string): void {
+  const entry = signupAttempts.get(key);
+  if (!entry) return;
+  if (entry.resetAt < Date.now()) {
+    signupAttempts.delete(key);
+    return;
+  }
+  if (entry.failures >= SIGNUP_MAX_PER_WINDOW) {
+    const retry = Math.max(1, Math.ceil((entry.resetAt - Date.now()) / 60000));
+    throw httpError(
+      429,
+      `Too many new accounts were created from this address. Try again in ${retry} minutes.`,
+      'rate_limited',
+    );
+  }
+}
+
+export function recordSignup(key: string): void {
+  const now = Date.now();
+  const entry = signupAttempts.get(key);
+  if (!entry || entry.resetAt < now) {
+    signupAttempts.set(key, { failures: 1, resetAt: now + SIGNUP_WINDOW_MS });
+    if (signupAttempts.size > 5000) signupAttempts.clear();
+    return;
+  }
+  entry.failures += 1;
 }
 
 export function recordLoginFailure(key: string): void {

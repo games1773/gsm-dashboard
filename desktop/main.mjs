@@ -205,6 +205,14 @@ async function start() {
 
   const running = await health();
   if (running) {
+    if (running.version !== app.getVersion()) {
+      dialog.showErrorBox(
+        'A different GSM version is running',
+        `GSM ${running.version} already uses port ${port}. Close that dashboard, then start this app again. Closing a running dashboard stops its game servers.`,
+      );
+      app.quit();
+      return;
+    }
     if (smokeFile) {
       writeResult({ ok: true, external: true, port, dataDir: activeDataDir });
       app.quit();
