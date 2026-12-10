@@ -45,7 +45,9 @@ from another device on your network, set `HOST=0.0.0.0`. To use another port,
 set `PORT`; on Windows PowerShell, `$env:PORT=3000; npm start`.
 
 All data stays in `data/` next to the code: the database, server files and
-backups. Copy that folder to move the setup. Stop the dashboard with `Ctrl+C`.
+backups. Copy that folder to move the setup. Keep the project folder somewhere
+your user can write, such as your user folder; the dashboard creates `data/`
+next to the code. Stop the dashboard with `Ctrl+C`.
 
 The Overview page shows the Java and Bedrock addresses for each server.
 Minecraft players join at the Java address, by default `<your-LAN-IP>:25565`.

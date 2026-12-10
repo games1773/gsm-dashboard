@@ -2,7 +2,7 @@
 // One-click start: install and build when needed, run the dashboard, then open
 // the browser at the address the server prints. Used by `GSM Dashboard.bat`.
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -40,23 +40,6 @@ function runNpm(args) {
   });
 }
 
-function configuredPort() {
-  const fromEnv = Number.parseInt(process.env.PORT ?? '', 10);
-  if (Number.isFinite(fromEnv) && fromEnv >= 1 && fromEnv <= 65535) return fromEnv;
-  for (const name of ['.env', '.env.local']) {
-    try {
-      const text = readFileSync(join(root, name), 'utf8');
-      for (const line of text.split(/\r?\n/)) {
-        const match = line.match(/^\s*PORT\s*=\s*['"]?(\d+)['"]?\s*$/);
-        if (match) return Number(match[1]);
-      }
-    } catch {
-      // No env file.
-    }
-  }
-  return 8080;
-}
-
 async function alreadyRunning(port) {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/api/health`, {
@@ -79,7 +62,12 @@ async function main() {
     return;
   }
 
-  const port = configuredPort();
+  const rawPort = Number.parseInt(process.env.PORT ?? '', 10);
+  if (Number.isFinite(rawPort) && (rawPort < 1 || rawPort > 65535)) {
+    delete process.env.PORT;
+  }
+  const { config } = await import('../server/src/config.ts');
+  const port = config.port;
   if (await alreadyRunning(port)) {
     const url = `http://127.0.0.1:${port}`;
     console.log(`[launch] GSM is already running at ${url}`);
