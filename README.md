@@ -418,3 +418,7 @@ scripts/
 | Port conflict on start | Two servers cannot share a port. Edit one or clone (clones pick a free port). |
 | Bedrock players cannot join | Check that Geyser and Floodgate appear in the console. Open the chosen UDP port in the firewall. If two servers use the same Bedrock port, stop both and change one in `plugins/Geyser-Spigot/config.yml`. |
 | Metrics stay at 0% CPU | The Minecraft server is idle. Join the world or use a real workload. Sampling is every 2 s. |
+
+## License
+
+MIT. See [LICENSE](LICENSE).

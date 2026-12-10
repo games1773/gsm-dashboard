@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Self-hosted game server management dashboard with built-in tunneling",
+  "license": "MIT",
   "engines": {
     "node": ">=24.0.0"
   },
