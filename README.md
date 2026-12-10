@@ -37,7 +37,7 @@ optional and only needed for public tunnels.
    **Create & download**. On Paper you can also add Geyser with Floodgate for
    Bedrock clients and choose the Bedrock UDP port.
 
-7. Press **Start** when the download finishes.
+7. Press **Start server** on the server card when the download finishes.
 
 The dashboard binds to loopback by default, so only this computer can open it.
 Keep it there unless you put a TLS reverse proxy in front of it. To open it
@@ -47,9 +47,11 @@ set `PORT`; on Windows PowerShell, `$env:PORT=3000; npm start`.
 All data stays in `data/` next to the code: the database, server files and
 backups. Copy that folder to move the setup. Stop the dashboard with `Ctrl+C`.
 
-Minecraft players join at `<your-LAN-IP>:25565`. Bedrock players join at
-`<your-LAN-IP>:19132` when the server has Geyser, and that UDP port must be
-open in the firewall.
+The Overview page shows the Java and Bedrock addresses for each server.
+Minecraft players join at the Java address, by default `<your-LAN-IP>:25565`.
+Bedrock players join at the Bedrock address, by default `<your-LAN-IP>:19132`,
+when the server has Geyser; keep that UDP port open in the firewall. You choose
+both ports when you create the server.
 
 ```
 ┌──────────── dashboard (127.0.0.1:8080) ────────────┐
