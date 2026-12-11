@@ -15,6 +15,7 @@ import { ensureDemoFiles } from '../templates/demo.ts';
 import {
   buildChildEnv,
   commandLineOf,
+  isNodeExecutable,
   killProcessTree,
   pidAlive,
   resolveExecutable,
@@ -52,6 +53,24 @@ interface RegistryEntry {
   pid: number;
   startedAt: string;
   command: string[];
+}
+
+function friendlySpawnError(executable: string, detail: string | undefined): string {
+  const error = detail ?? 'unknown error';
+  const base = path.basename(executable).replace(/\.exe$/i, '').toLowerCase();
+  if (/\bENOENT\b/i.test(error)) {
+    if (base === 'java') {
+      return 'Java was not found. Install Java 21 or newer (for example Adoptium Temurin), then start the server again.';
+    }
+    if (base === 'node' || base === 'nodejs') {
+      return 'Node.js was not found. Install Node.js 24 or newer, then start the server again.';
+    }
+    return `Could not start the process: "${executable}" was not found. Check the start command or install it.`;
+  }
+  if (/\bEACCES\b/i.test(error)) {
+    return `Windows blocked "${executable}". Check the file permissions or antivirus, then try again.`;
+  }
+  return `Could not start process: ${error}`;
 }
 
 function waitForClose(child: ChildProcessWithoutNullStreams, timeoutMs: number): Promise<boolean> {
@@ -176,7 +195,12 @@ export class ProcessManager {
     if (!runtime.flushTimer) {
       runtime.flushTimer = setTimeout(() => {
         runtime.flushTimer = null;
-        this.flushPending(serverId);
+        try {
+          this.flushPending(serverId);
+        } catch (error) {
+          // A listener error must not stop the timer or the dashboard.
+          console.error('[process] Could not publish console lines:', error);
+        }
       }, 60);
       runtime.flushTimer.unref();
     }
@@ -288,6 +312,11 @@ export class ProcessManager {
         GSM_SERVER_ID: server.id,
         GSM_SERVER_NAME: server.name,
       });
+      // In the desktop app, process.execPath is GSM.exe. This flag makes it
+      // behave as Node.js when a server uses a node start command.
+      if (process.versions.electron && isNodeExecutable(exe)) {
+        env.ELECTRON_RUN_AS_NODE = '1';
+      }
       const child = spawn(executable, args, {
         cwd: dir,
         env,
@@ -360,7 +389,9 @@ export class ProcessManager {
         runtime.spawnFailed = true;
         this.closeLogStream(runtime);
         this.setState(server.id, 'stopped');
-        throw httpError(400, `Could not start process: ${spawnResult.error ?? 'unknown error'}`, 'spawn_failed');
+        const message = friendlySpawnError(executable, spawnResult.error);
+        this.pushLine(server.id, 'err', message);
+        throw httpError(400, message, 'spawn_failed');
       }
 
       if (runtime.startId !== startId) {

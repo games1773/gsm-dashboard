@@ -1356,6 +1356,21 @@ a:hover {
   gap: 8px;
   padding: 1px 16px;
   align-items: start;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 22px;
+}
+.console-stream-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid rgba(245, 183, 89, 0.22);
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 12px;
+}
+.console-stream-warning svg {
+  flex: none;
 }
 .console-line:hover {
   background: rgba(255, 255, 255, 0.025);

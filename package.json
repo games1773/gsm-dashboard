@@ -1,6 +1,6 @@
 {
   "name": "gsm-dashboard",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Self-hosted game server management dashboard with built-in tunneling",
@@ -19,7 +19,11 @@
     "check": "npm run typecheck && npm run build",
     "desktop": "node scripts/build-server.mjs && electron .",
     "build:desktop": "node scripts/build-desktop.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "soak": "node scripts/console-soak.mjs",
+    "desktop:check": "node scripts/desktop-node-check.mjs",
+    "desktop:runtime": "node scripts/desktop-runtime-check.mjs",
+    "console:ui": "electron scripts/console-ui-check.mjs"
   },
   "dependencies": {
     "qrcode": "^1.5.4",

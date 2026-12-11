@@ -31,6 +31,10 @@ const staging = path.join(root, 'desktop-dist', 'staging');
 await rm(staging, { recursive: true, force: true });
 await mkdir(path.join(staging, 'desktop'), { recursive: true });
 await cp(path.join(root, 'desktop', 'main.mjs'), path.join(staging, 'desktop', 'main.mjs'));
+await cp(
+  path.join(root, 'desktop', 'runtime-setup.mjs'),
+  path.join(staging, 'desktop', 'runtime-setup.mjs'),
+);
 await cp(path.join(root, 'desktop', 'server.mjs'), path.join(staging, 'desktop', 'server.mjs'));
 await cp(path.join(root, 'dist', 'web'), path.join(staging, 'dist', 'web'), { recursive: true });
 await cp(path.join(root, 'LICENSE'), path.join(staging, 'LICENSE'));

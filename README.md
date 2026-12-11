@@ -10,8 +10,9 @@ with SQLite storage, dark UI and WebSocket updates.
 
 ## Run it
 
-You need Node.js 24 or newer. Minecraft servers also need Java 21 or newer;
-recent Minecraft versions may need Java 25. `ngrok` or `cloudflared` are
+The Windows app can download Java and Node.js on its first start. Other
+installations need Node.js 24 or newer. Minecraft servers also need Java 21 or
+newer; recent Minecraft versions may need Java 25. `ngrok` or `cloudflared` are
 optional and only needed for public tunnels.
 
 1. Get the code:
@@ -80,6 +81,8 @@ on Linux or macOS.
   commands. Crash auto-restart with backoff and an attempt limit.
 - **Live console** — WebSocket streaming with a history buffer, command history
   (↑/↓), search, stream and log-level filters, auto-scroll, clear, export.
+  It reconnects by itself after sleep, a dropped connection or a network
+  change, and shows a warning when the stream is paused.
 - **Metrics** — CPU (% of one core), resident memory, uptime, PID and state
   sampled every 2 seconds. Windows, Linux and macOS samplers.
 - **Built-in tunneling** — per-server toggle, provider-pluggable
@@ -115,7 +118,9 @@ non-Minecraft sandbox for offline testing.
   module, so there are **no native dependencies** and no compiler needed.
 - npm (or a compatible package manager).
 - **Java 21 or newer** to run Minecraft servers. Recent Minecraft releases may
-  need Java 25. The dashboard downloads the server jar, not Java itself.
+  need Java 25. The dashboard downloads the server jar. The Windows app can
+  also download a private Java and Node.js copy, so a new computer needs no
+  manual setup.
 - Optional, only for real tunnels: `ngrok` or `cloudflared` on `PATH`.
 - Linux, macOS or Windows. The UI works in current Chrome, Edge or Firefox.
 
@@ -134,6 +139,7 @@ npm run typecheck   # strict TS for server + web
 npm run build       # production frontend in dist/web
 npm run check       # typecheck + build
 npm run smoke       # self-contained end-to-end test
+npm run soak        # 75 s console stream test with a reconnect
 ```
 
 ## Desktop app
@@ -161,8 +167,13 @@ app somewhere else, it uses `%APPDATA%\GSM Dashboard\data` until you pick a
 folder with **File → Choose data folder**. The app closes when you confirm;
 open it again with the new folder. Do not run the app and the web dashboard at
 the same time on one data folder. The app uses port 8080; if a dashboard
-already answers there, it opens that one. Java is still needed to run Minecraft
-servers.
+already answers there, it opens that one.
+
+On the first start, the app checks for Java and Node.js. If one is missing or
+too old, it asks before it downloads private copies into
+`%APPDATA%\GSM Dashboard\runtime`. This needs no administrator rights. Use
+**Help → Set up Java & Node.js…** to run the check again. The rest of the app
+and the game servers then use these copies automatically.
 
 ## Configuration
 
@@ -339,6 +350,38 @@ temporary data folder and verifies:
 It prints one PASS line per step and exits non-zero on failure. The test data is
 deleted afterwards; it never touches `data/`.
 
+`npm run soak` starts a temporary server that prints 10 lines per second. It
+reads the console WebSocket for 75 seconds, closes and reopens the socket after
+30 seconds, and fails if output ever stops for more than 10 seconds. A
+successful run ends with one PASS line and exits with code 0.
+
+`npm run build:desktop && npm run desktop:check` starts the packaged Windows
+app without a window, creates a demo server with a `node` start command, and
+checks that it runs and its console output arrives. It uses temporary folders
+and removes them when it finishes.
+
+```bash
+npm run build:desktop && npm run desktop:runtime
+```
+
+This starts the packaged app with an empty runtime folder and a minimal `PATH`,
+so it cannot find Java or Node.js. The app downloads both private copies, runs
+them and writes a report. It uses about 90 MB of download and is not part of
+`npm run smoke`.
+
+```bash
+node scripts/runtime-install-check.mjs
+```
+
+This downloads the private Java and Node.js copies into a temporary folder,
+runs both, and removes the folder. It needs about 90 MB of download and is not
+part of `npm run smoke`.
+
+`npm run console:ui` starts a temporary dashboard, opens its console in a
+hidden window, blocks the WebSocket, checks the pause warning, then allows the
+connection again and checks that history and live output return. It writes two
+screenshots to the system temp folder.
+
 ### Paper install check
 
 ```bash
@@ -427,6 +470,7 @@ web/src/
 
 desktop/
   main.mjs                 Electron window, menu and app lifecycle
+  runtime-setup.mjs        detects, downloads and applies Java and Node.js
   server.mjs               bundled server, made by scripts/build-server.mjs
 
 scripts/
@@ -435,6 +479,11 @@ scripts/
   build-desktop.mjs        builds and packages the Windows app
   dev.mjs                  API + Vite dev runner
   smoke.mjs                end-to-end smoke test
+  console-soak.mjs         long console stream and reconnect test
+  desktop-node-check.mjs   packaged app Node server check
+  desktop-runtime-check.mjs  packaged app Java and Node.js setup check
+  console-ui-check.mjs     hidden-window console reconnect check
+  runtime-install-check.mjs  manual Java and Node.js setup check
   paper-install-check.mjs  manual Paper + plugin download check
 ```
 
@@ -452,7 +501,8 @@ scripts/
   Bedrock port. Choose it at creation, or edit `plugins/Geyser-Spigot/config.yml`
   while the server is stopped. A clone gets its own free port.
 - **The server jar download needs internet access on first create.** A failed
-  download removes the half-created server. Java is not downloaded for you.
+  download removes the half-created server. The Windows app can download Java
+  and Node.js, but the web dashboard uses the copies on `PATH`.
 - **No roles or account management.** Every account can manage all servers
   and settings. The schema has a `role` column, but there is no RBAC UI, user
   list, password reset for other users or audit-log viewer yet. Sign-ups are
@@ -488,7 +538,7 @@ scripts/
 | --- | --- |
 | `node:sqlite` or TypeScript syntax error at startup | Use Node 24+ (`node -v`). No native build is required. |
 | `EADDRINUSE` | Change `PORT` in `.env`, or stop the process using it. |
-| Server exits immediately | Check the console output. A Minecraft server with no jar needs **Install server.jar** on its card. Java 21 or newer must be on `PATH`. |
+| Server exits immediately | Check the console output. A Minecraft server with no jar needs **Install server.jar** on its card. In the Windows app, use **Help → Set up Java & Node.js…**. The web dashboard needs Java 21 or newer on `PATH`. |
 | Tunnel errors instantly | Install the provider binary or set its absolute path in Tunnel settings. Check the **Tunnel log** tab. |
 | cloudflared address works for HTTP only | That preset is HTTP. Use ngrok TCP or a named cloudflared tunnel for Minecraft. |
 | Upload rejected | Default limit is 256 MB. Use the file download/upload endpoints for larger archives. |
@@ -496,6 +546,7 @@ scripts/
 | Port conflict on start | Two servers cannot share a port. Edit one or clone (clones pick a free port). |
 | Bedrock players cannot join | Check that Geyser and Floodgate appear in the console. Open the chosen UDP port in the firewall. If two servers use the same Bedrock port, stop both and change one in `plugins/Geyser-Spigot/config.yml`. |
 | Metrics stay at 0% CPU | The Minecraft server is idle. Join the world or use a real workload. Sampling is every 2 s. |
+| Console stops updating | Wait 40 seconds; the page reconnects by itself and shows a warning while it does. If it stays offline, restart GSM. Run `npm run soak` after a change to the console stream. |
 
 ## License
 

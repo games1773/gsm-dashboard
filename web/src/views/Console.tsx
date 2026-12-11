@@ -227,6 +227,17 @@ export function ConsolePage({ server }: { server: Server }) {
           </div>
         </div>
 
+        {realtime.connection === 'reconnecting' || realtime.connection === 'offline' ? (
+          <div className="console-stream-warning" role="status">
+            <Icon name="refresh" size={13} />
+            <span>
+              {realtime.connection === 'offline'
+                ? 'The console stream is offline. Start GSM again if it does not come back.'
+                : 'The console stream paused. Reconnecting...'}
+            </span>
+          </div>
+        ) : null}
+
         {tab === 'server' ? (
           <div className="console-toolbar">
             <div className="console-search">

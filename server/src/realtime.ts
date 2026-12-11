@@ -45,6 +45,17 @@ export function createRealtime(deps: AppDeps): Realtime {
 
   const send = (client: ClientState, payload: unknown): void => {
     if (client.socket.readyState !== WebSocket.OPEN) return;
+    // A client that cannot keep up must not grow the dashboard's memory
+    // without limit. It reconnects and receives a fresh snapshot.
+    if (client.socket.bufferedAmount > 4 * 1024 * 1024) {
+      try {
+        client.socket.terminate();
+      } catch {
+        // Already gone.
+      }
+      clients.delete(client);
+      return;
+    }
     try {
       client.socket.send(JSON.stringify(payload));
     } catch {
@@ -115,40 +126,45 @@ export function createRealtime(deps: AppDeps): Realtime {
     });
 
     socket.on('message', (raw) => {
-      let message: unknown;
       try {
-        message = JSON.parse(raw.toString());
-      } catch {
-        return;
-      }
-      if (!message || typeof message !== 'object') return;
-      const record = message as Record<string, unknown>;
-      if (record.type === 'select') {
-        const requested = typeof record.serverId === 'string' ? record.serverId : null;
-        if (!requested) {
-          client.selected = null;
-          send(client, { type: 'snapshot', serverId: null, logs: [], tunnel: null, state: null, stats: [] });
+        let message: unknown;
+        try {
+          message = JSON.parse(raw.toString());
+        } catch {
           return;
         }
-        const server = getServer(requested);
-        if (!server) {
-          client.selected = null;
-          send(client, { type: 'snapshot', serverId: null, logs: [], tunnel: null, state: null, stats: [] });
+        if (!message || typeof message !== 'object') return;
+        const record = message as Record<string, unknown>;
+        if (record.type === 'select') {
+          const requested = typeof record.serverId === 'string' ? record.serverId : null;
+          if (!requested) {
+            client.selected = null;
+            send(client, { type: 'snapshot', serverId: null, logs: [], tunnel: null, state: null, stats: [] });
+            return;
+          }
+          const server = getServer(requested);
+          if (!server) {
+            client.selected = null;
+            send(client, { type: 'snapshot', serverId: null, logs: [], tunnel: null, state: null, stats: [] });
+            return;
+          }
+          client.selected = server.id;
+          send(client, {
+            type: 'snapshot',
+            serverId: server.id,
+            logs: deps.processManager.getLogs(server.id, 400),
+            tunnel: deps.tunnelManager.getStatus(server.id, server),
+            state: deps.processManager.getRuntime(server.id),
+            stats: deps.metrics.getHistory(server.id),
+          });
           return;
         }
-        client.selected = server.id;
-        send(client, {
-          type: 'snapshot',
-          serverId: server.id,
-          logs: deps.processManager.getLogs(server.id, 400),
-          tunnel: deps.tunnelManager.getStatus(server.id, server),
-          state: deps.processManager.getRuntime(server.id),
-          stats: deps.metrics.getHistory(server.id),
-        });
-        return;
-      }
-      if (record.type === 'ping') {
-        send(client, { type: 'pong', ts: new Date().toISOString() });
+        if (record.type === 'ping') {
+          send(client, { type: 'pong', ts: new Date().toISOString() });
+        }
+      } catch (error) {
+        // A failed select or a database error must not stop the dashboard.
+        console.error('[realtime] Client message failed:', error);
       }
     });
 
@@ -185,34 +201,46 @@ export function createRealtime(deps: AppDeps): Realtime {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      attach(ws, session.user, session.tokenHash);
+      try {
+        attach(ws, session.user, session.tokenHash);
+      } catch (error) {
+        // The hello snapshot reads the database. Never let that stop the app.
+        console.error('[realtime] Could not attach a client:', error);
+        try {
+          ws.close(1011, 'Could not open the console stream');
+        } catch {
+          ws.terminate();
+        }
+      }
     });
   };
 
   const heartbeat = setInterval(() => {
     for (const client of clients) {
-      // Revalidate the session so a logout or password change from another
-      // browser also closes open realtime streams.
-      if (!isSessionActive(client.tokenHash)) {
-        send(client, { type: 'auth_expired' });
-        try {
-          client.socket.close(4001, 'Session ended');
-        } catch {
-          client.socket.terminate();
-        }
-        clients.delete(client);
-        continue;
-      }
-      if (!client.alive) {
-        client.socket.terminate();
-        clients.delete(client);
-        continue;
-      }
-      client.alive = false;
       try {
+        // Revalidate the session so a logout or password change from another
+        // browser also closes open realtime streams.
+        if (!isSessionActive(client.tokenHash)) {
+          send(client, { type: 'auth_expired' });
+          try {
+            client.socket.close(4001, 'Session ended');
+          } catch {
+            client.socket.terminate();
+          }
+          clients.delete(client);
+          continue;
+        }
+        if (!client.alive) {
+          client.socket.terminate();
+          clients.delete(client);
+          continue;
+        }
+        client.alive = false;
         client.socket.ping();
-      } catch {
-        client.socket.terminate();
+      } catch (error) {
+        // A database or socket error must not stop the dashboard and every
+        // console stream with it.
+        console.error('[realtime] Heartbeat failed for one client:', error);
       }
     }
   }, 30_000);

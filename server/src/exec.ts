@@ -53,11 +53,13 @@ export function buildChildEnv(
   return env;
 }
 
-export function resolveExecutable(exe: string): string {
+export function isNodeExecutable(exe: string): boolean {
   const base = path.basename(exe).toLowerCase();
-  if (base === 'node' || base === 'node.exe' || base === 'nodejs' || base === 'nodejs.exe') {
-    return process.execPath;
-  }
+  return base === 'node' || base === 'node.exe' || base === 'nodejs' || base === 'nodejs.exe';
+}
+
+export function resolveExecutable(exe: string): string {
+  if (isNodeExecutable(exe)) return process.execPath;
   return exe;
 }
 

@@ -52,7 +52,7 @@ function resolveDir(value: string, fallback: string): string {
   return path.isAbsolute(target) ? path.normalize(target) : path.resolve(ROOT, target);
 }
 
-let version = '1.1.0';
+let version = '1.2.0';
 try {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
     version?: string;

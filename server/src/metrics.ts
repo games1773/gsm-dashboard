@@ -137,6 +137,7 @@ async function readRaw(pids: number[]): Promise<Map<number, RawStat>> {
 
 export class MetricsSampler {
   private timer: NodeJS.Timeout | null = null;
+  private running = false;
   private previous = new Map<number, { cpuSeconds: number; at: number }>();
   private latest = new Map<string, MetricSample>();
   private history = new Map<string, MetricSample[]>();
@@ -148,36 +149,48 @@ export class MetricsSampler {
   }
 
   start(): void {
-    if (this.timer) return;
-    this.timer = setInterval(() => {
-      void this.tick();
-    }, SAMPLE_INTERVAL_MS);
-    this.timer.unref();
-    void this.tick();
+    if (this.running) return;
+    this.running = true;
+    this.schedule(0);
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer);
+    this.running = false;
+    if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
 
+  private schedule(delayMs: number): void {
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      // Wait for the previous sample before the next one. On Windows each
+      // sample runs PowerShell, which can be slow on a busy or new machine.
+      void this.tick().finally(() => {
+        if (this.running) this.schedule(SAMPLE_INTERVAL_MS);
+      });
+    }, delayMs);
+    this.timer.unref();
+  }
+
   private async tick(): Promise<void> {
+    try {
+      await this.sample();
+    } catch (error) {
+      if (!this.warned) {
+        this.warned = true;
+        console.warn('[metrics] Could not read process stats:', (error as Error).message);
+      }
+    }
+  }
+
+  private async sample(): Promise<void> {
     const targets = this.targets();
     if (targets.length === 0) {
       this.previous.clear();
       return;
     }
     const pids = Array.from(new Set(targets.map((target) => target.pid)));
-    let raw: Map<number, RawStat>;
-    try {
-      raw = await readRaw(pids);
-    } catch (error) {
-      if (!this.warned) {
-        this.warned = true;
-        console.warn('[metrics] Could not read process stats:', (error as Error).message);
-      }
-      return;
-    }
+    const raw = await readRaw(pids);
     const now = Date.now();
     for (const target of targets) {
       const stat = raw.get(target.pid);

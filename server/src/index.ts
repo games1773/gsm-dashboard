@@ -59,12 +59,17 @@ async function main(): Promise<void> {
   const realtime = createRealtime(deps);
 
   bus.onEvent('server:state', ({ serverId, runtime }) => {
-    const server = getServer(serverId);
-    if (!server) return;
-    if (runtime.state === 'running') {
-      void tunnelManager.autoStartIfConfigured(server);
-    } else if (runtime.state === 'stopped' || runtime.state === 'crashed') {
-      void tunnelManager.handleServerStopped(serverId, server);
+    try {
+      const server = getServer(serverId);
+      if (!server) return;
+      if (runtime.state === 'running') {
+        void tunnelManager.autoStartIfConfigured(server);
+      } else if (runtime.state === 'stopped' || runtime.state === 'crashed') {
+        void tunnelManager.handleServerStopped(serverId, server);
+      }
+    } catch (error) {
+      // A hook failure must not crash the process and every console with it.
+      console.error('[servers] State hook failed:', error);
     }
   });
 
@@ -72,7 +77,12 @@ async function main(): Promise<void> {
     void router.handle(req, res);
   });
   server.on('upgrade', (req, socket, head) => {
-    realtime.handleUpgrade(req, socket as Duplex, head);
+    try {
+      realtime.handleUpgrade(req, socket as Duplex, head);
+    } catch (error) {
+      console.error('[realtime] Upgrade failed:', error);
+      socket.destroy();
+    }
   });
   server.on('clientError', (_error, socket) => {
     socket.destroy();
@@ -85,7 +95,13 @@ async function main(): Promise<void> {
 
   metrics.start();
   scheduler.start();
-  const sessionCleanup = setInterval(() => cleanupExpiredSessions(), 60 * 60 * 1000);
+  const sessionCleanup = setInterval(() => {
+    try {
+      cleanupExpiredSessions();
+    } catch (error) {
+      console.error('[auth] Session cleanup failed:', error);
+    }
+  }, 60 * 60 * 1000);
   sessionCleanup.unref();
 
   const servers = listServers();

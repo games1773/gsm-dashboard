@@ -14,6 +14,7 @@ import fsp from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { WebSocket } from 'ws';
 
 const root = path.resolve(import.meta.dirname, '..');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -108,6 +109,37 @@ async function step(name, fn) {
   const detail = await fn();
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
   console.log(`PASS  (${elapsed}s${detail ? `, ${detail}` : ''})`);
+}
+
+async function openConsoleSocket() {
+  const socket = new WebSocket(`ws://127.0.0.1:${new URL(base).port}/ws`, {
+    origin: base,
+    headers: { Cookie: cookie },
+  });
+  const messages = [];
+  socket.on('message', (raw) => {
+    try {
+      messages.push(JSON.parse(raw.toString()));
+    } catch {
+      // Ignore malformed frames.
+    }
+  });
+  await Promise.race([
+    once(socket, 'open'),
+    once(socket, 'error').then(([error]) => {
+      throw error;
+    }),
+  ]);
+  return { socket, messages };
+}
+
+async function waitForSocketMessage(messages, predicate, timeoutMs = 10_000) {
+  return waitFor(
+    'WebSocket message',
+    async () => messages.find(predicate),
+    timeoutMs,
+    100,
+  );
 }
 
 function startRelayProbe(address) {
@@ -257,6 +289,65 @@ async function main() {
       10_000,
     );
     return 'broadcast received';
+  });
+
+  await step('Realtime console streams and reconnects', async () => {
+    const first = await openConsoleSocket();
+    try {
+      first.socket.send(JSON.stringify({ type: 'select', serverId }));
+      await waitForSocketMessage(
+        first.messages,
+        (message) => message.type === 'snapshot' && message.serverId === serverId,
+      );
+      first.socket.send(JSON.stringify({ type: 'ping' }));
+      await waitForSocketMessage(first.messages, (message) => message.type === 'pong', 5000);
+      await api('POST', `/api/servers/${serverId}/command`, {
+        command: 'say realtime stream works',
+      });
+      await waitForSocketMessage(
+        first.messages,
+        (message) =>
+          message.type === 'console' &&
+          Array.isArray(message.lines) &&
+          message.lines.some((line) =>
+            String(line.text ?? '').includes('[Broadcast] realtime stream works'),
+          ),
+        10_000,
+      );
+    } finally {
+      first.socket.close();
+    }
+
+    // A new socket must receive the history snapshot and new output, which is
+    // what the browser does after a reconnect or a wake-up.
+    const second = await openConsoleSocket();
+    try {
+      second.socket.send(JSON.stringify({ type: 'select', serverId }));
+      const snapshot = await waitForSocketMessage(
+        second.messages,
+        (message) => message.type === 'snapshot' && message.serverId === serverId,
+      );
+      assert(
+        Array.isArray(snapshot.logs) && snapshot.logs.length > 0,
+        'Reconnect snapshot had no console history',
+      );
+      await api('POST', `/api/servers/${serverId}/command`, {
+        command: 'say reconnected console works',
+      });
+      await waitForSocketMessage(
+        second.messages,
+        (message) =>
+          message.type === 'console' &&
+          Array.isArray(message.lines) &&
+          message.lines.some((line) =>
+            String(line.text ?? '').includes('[Broadcast] reconnected console works'),
+          ),
+        10_000,
+      );
+      return `snapshot ${snapshot.logs.length} lines`;
+    } finally {
+      second.socket.close();
+    }
   });
 
   await step('Tunnel keeps ports across restarts', async () => {

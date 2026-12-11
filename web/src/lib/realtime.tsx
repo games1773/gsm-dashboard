@@ -35,6 +35,11 @@ interface RealtimeValue {
 
 const RealtimeContext = createContext<RealtimeValue | null>(null);
 
+const MAX_LOG_LINES = 2000;
+const LOG_FLUSH_MS = 100;
+const HEARTBEAT_MS = 15_000;
+const STALE_MS = 40_000;
+
 function appendCapped<T>(list: T[], item: T, cap: number): T[] {
   const next = [...list, item];
   return next.length > cap ? next.slice(next.length - cap) : next;
@@ -63,13 +68,26 @@ export function RealtimeProvider({
   const socketRef = useRef<WebSocket | null>(null);
   const selectedRef = useRef<string | null>(null);
   const attemptRef = useRef(0);
-  const reconnectTimer = useRef<number | null>(null);
+  const lastMessageAt = useRef(Date.now());
+  const logQueue = useRef<LogLine[]>([]);
+  const logFlushTimer = useRef<number | null>(null);
 
   useEffect(() => {
     setActivity(initialActivity);
   }, [initialActivity]);
 
+  const flushLogs = useCallback(() => {
+    logFlushTimer.current = null;
+    if (logQueue.current.length === 0) return;
+    const lines = logQueue.current.splice(0);
+    setLogs((current) => {
+      const next = [...current, ...lines];
+      return next.length > MAX_LOG_LINES ? next.slice(next.length - MAX_LOG_LINES) : next;
+    });
+  }, []);
+
   const handleMessage = useCallback((raw: MessageEvent<string>) => {
+    lastMessageAt.current = Date.now();
     let message: Record<string, unknown>;
     try {
       message = JSON.parse(raw.data) as Record<string, unknown>;
@@ -94,6 +112,11 @@ export function RealtimeProvider({
       case 'snapshot': {
         const serverId = message.serverId as string | null;
         if (serverId !== selectedRef.current) break;
+        logQueue.current = [];
+        if (logFlushTimer.current !== null) {
+          window.clearTimeout(logFlushTimer.current);
+          logFlushTimer.current = null;
+        }
         setLogs(Array.isArray(message.logs) ? (message.logs as LogLine[]) : []);
         const tunnel = message.tunnel as TunnelStatus | null;
         if (tunnel) {
@@ -117,10 +140,17 @@ export function RealtimeProvider({
       case 'console': {
         if (message.serverId !== selectedRef.current) break;
         const lines = Array.isArray(message.lines) ? (message.lines as LogLine[]) : [];
-        setLogs((current) => {
-          const next = [...current, ...lines];
-          return next.length > 2500 ? next.slice(next.length - 2500) : next;
-        });
+        if (lines.length === 0) break;
+        logQueue.current.push(...lines);
+        if (logQueue.current.length > 5000) {
+          logQueue.current.splice(0, logQueue.current.length - 5000);
+        }
+        if (logFlushTimer.current === null) {
+          logFlushTimer.current = window.setTimeout(() => {
+            logFlushTimer.current = null;
+            flushLogs();
+          }, LOG_FLUSH_MS);
+        }
         break;
       }
       case 'state': {
@@ -173,16 +203,53 @@ export function RealtimeProvider({
       return;
     }
     let disposed = false;
+    let reconnectTimerId: number | null = null;
+
+    const scheduleReconnect = () => {
+      if (disposed) return;
+      setConnection(attemptRef.current === 0 ? 'connecting' : 'reconnecting');
+      if (reconnectTimerId !== null) window.clearTimeout(reconnectTimerId);
+      const attempt = Math.min(5, attemptRef.current);
+      const delay = Math.min(10_000, 1000 * 2 ** attempt);
+      attemptRef.current += 1;
+      reconnectTimerId = window.setTimeout(() => {
+        reconnectTimerId = null;
+        connect();
+      }, delay);
+    };
+
     const connect = () => {
       if (disposed) return;
+      const current = socketRef.current;
+      if (
+        current &&
+        (current.readyState === WebSocket.OPEN || current.readyState === WebSocket.CONNECTING)
+      ) {
+        return;
+      }
+      if (reconnectTimerId !== null) {
+        window.clearTimeout(reconnectTimerId);
+        reconnectTimerId = null;
+      }
       setConnection(attemptRef.current === 0 ? 'connecting' : 'reconnecting');
       const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
       const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
       socketRef.current = socket;
+      lastMessageAt.current = Date.now();
 
       socket.onopen = () => {
         if (disposed) return;
+        if (socketRef.current !== socket) {
+          // A newer socket replaced this one while it connected.
+          try {
+            socket.close();
+          } catch {
+            // Already closed.
+          }
+          return;
+        }
         attemptRef.current = 0;
+        lastMessageAt.current = Date.now();
         setConnection('live');
         if (selectedRef.current) {
           socket.send(JSON.stringify({ type: 'select', serverId: selectedRef.current }));
@@ -190,7 +257,10 @@ export function RealtimeProvider({
       };
       socket.onmessage = handleMessage;
       socket.onclose = (event) => {
-        if (socketRef.current === socket) socketRef.current = null;
+        // Ignore the close of a socket that was already replaced. Otherwise
+        // its timer can hide the live state of the new socket.
+        if (socketRef.current !== socket) return;
+        socketRef.current = null;
         if (disposed) return;
         if (event.code === 4001) {
           // The server revoked this session (logout or password change).
@@ -198,22 +268,96 @@ export function RealtimeProvider({
           window.location.reload();
           return;
         }
-        setConnection('reconnecting');
-        const attempt = Math.min(5, attemptRef.current);
-        const delay = Math.min(10_000, 1000 * 2 ** attempt);
-        attemptRef.current += 1;
-        reconnectTimer.current = window.setTimeout(connect, delay);
+        scheduleReconnect();
       };
       socket.onerror = () => {
-        socket.close();
+        if (socketRef.current !== socket) return;
+        try {
+          socket.close();
+        } catch {
+          // The close event schedules the reconnect.
+        }
       };
     };
+
+    // A half-open socket can stop delivering output without a close event,
+    // for example after sleep or a network change. Close it ourselves.
+    const forceReconnect = () => {
+      const socket = socketRef.current;
+      socketRef.current = null;
+      if (socket) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onclose = null;
+        socket.onerror = null;
+        try {
+          socket.close();
+        } catch {
+          // Already closed.
+        }
+      }
+      attemptRef.current = 0;
+      connect();
+    };
+
+    const checkConnection = () => {
+      if (disposed) return;
+      const socket = socketRef.current;
+      if (!socket) {
+        connect();
+        return;
+      }
+      if (socket.readyState === WebSocket.CONNECTING) return;
+      if (socket.readyState !== WebSocket.OPEN) {
+        connect();
+        return;
+      }
+      if (Date.now() - lastMessageAt.current > STALE_MS) {
+        forceReconnect();
+        return;
+      }
+      try {
+        socket.send(JSON.stringify({ type: 'ping' }));
+      } catch {
+        forceReconnect();
+      }
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkConnection();
+    };
+    const onOnline = () => {
+      attemptRef.current = 0;
+      checkConnection();
+      if (!socketRef.current) connect();
+    };
+
     connect();
+    const heartbeatTimer = window.setInterval(checkConnection, HEARTBEAT_MS);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
     return () => {
       disposed = true;
-      if (reconnectTimer.current) window.clearTimeout(reconnectTimer.current);
-      socketRef.current?.close();
+      window.clearInterval(heartbeatTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+      if (reconnectTimerId !== null) window.clearTimeout(reconnectTimerId);
+      const socket = socketRef.current;
       socketRef.current = null;
+      if (socket) {
+        socket.onclose = null;
+        socket.onerror = null;
+        try {
+          socket.close();
+        } catch {
+          // Already closed.
+        }
+      }
+      if (logFlushTimer.current !== null) {
+        window.clearTimeout(logFlushTimer.current);
+        logFlushTimer.current = null;
+      }
+      logQueue.current = [];
       setConnection('offline');
     };
   }, [enabled, handleMessage]);
@@ -221,6 +365,11 @@ export function RealtimeProvider({
   const selectServer = useCallback((serverId: string | null) => {
     selectedRef.current = serverId;
     setSelectedId(serverId);
+    logQueue.current = [];
+    if (logFlushTimer.current !== null) {
+      window.clearTimeout(logFlushTimer.current);
+      logFlushTimer.current = null;
+    }
     setLogs([]);
     setTunnelLogs([]);
     const socket = socketRef.current;
